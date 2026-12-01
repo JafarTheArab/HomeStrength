@@ -1,0 +1,98 @@
+// Phone-sized Chromium checks. Serve the repo root first:
+//   python3 -m http.server 8767   then   node tests/e2e.cjs
+// 1) a new person sets the app up, does Workout A (with a sharp-pain flag), visits every screen, edits a routine
+// 2) an existing user's saved data (fixture from before first-time setup existed) loads untouched,
+//    and their travel workout respects their knee and wrist limits.
+const { chromium } = require('playwright');
+const fs = require('fs');
+const URL = process.env.URL || 'http://localhost:8767/';
+const OUT = __dirname + '/out';
+fs.mkdirSync(OUT, { recursive: true });
+const errs = [];
+const check = (ok, msg) => { if (!ok) errs.push(msg); };
+async function newPage(b) {
+  const p = await b.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  p.on('pageerror', (e) => errs.push(e.message));
+  p.on('console', (m) => m.type() === 'error' && !/fonts\.g/.test(m.text()) && errs.push(m.text()));
+  return p;
+}
+const state = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('homestrength_v1')));
+(async () => {
+  const b = await chromium.launch();
+  // ---------- 1. new person ----------
+  let p = await newPage(b);
+  const shot = (n, full = true) => p.screenshot({ path: `${OUT}/${n}.png`, fullPage: full });
+  await p.goto(URL);
+  await shot('0-setup-welcome');
+  await p.click('[data-act=obNext]'); // no name yet: should stay put
+  check(await p.$('#ob_name'), 'setup moved on without a name');
+  await p.fill('#ob_name', 'Sam');
+  await p.click('[data-act=obNext]');
+  await p.click('[data-act=obSet][data-arg="goal|health"]');
+  await shot('1-setup-goal');
+  await p.click('[data-act=obNext]');
+  await p.click('[data-act=obSet][data-arg="body.ankle|sore"]');
+  await p.click('[data-act=obTog][data-arg=upperback]');
+  await shot('2-setup-body');
+  await p.click('[data-act=obNext]');
+  await p.click('[data-act=obEq][data-arg=dumbbell]');
+  await p.click('[data-act=obEq][data-arg=bench]');
+  await shot('3-setup-gear');
+  await p.click('[data-act=obNext]');
+  await shot('4-setup-plan');
+  await p.click('[data-act=obFinish]');
+  let s = await state(p);
+  check(s.profile.name === 'Sam' && s.profile.onboarded, 'profile not saved');
+  check(s.joints.ankle.status === 'caution' && s.joints.knee.status === 'ok', 'joint answers not applied');
+  const all = s.routines.filter((r) => ['A', 'B', 'cooldown'].includes(r.id)).flatMap((r) => r.items.map((i) => i.ex));
+  check(all.includes('single_leg_balance') || all.includes('calf_raise_bw'), 'no ankle work for sore ankles');
+  check(all.includes('prone_y_raise_incline') || all.includes('prone_ytw_floor'), 'no upper-back work for knots');
+  check(s.routines.find((r) => r.id === 'cooldown').items.some((i) => i.ex === 'thread_the_needle'), 'cooldown ignores knots');
+  check((await p.textContent('header')).includes('Hi Sam'), 'no greeting');
+  await shot('5-today');
+  await p.click('[data-act=start][data-arg=A]');
+  await shot('6-player', false);
+  for (let i = 0; i < 3; i++) { await p.click('[data-act=setDone]'); const r = await p.$('[data-act=restSkip]'); if (r) await r.click(); }
+  await p.click('[data-act=painOpen]'); await p.click('[data-act=pk][data-arg=sharp]'); await p.click('[data-act=painSave]');
+  for (let i = 0; i < 80; i++) {
+    const f = await p.$('[data-act=finish]'); if (f) { await f.click(); break; }
+    const go = await p.$('[data-act=timerGo]'); if (go) await go.click();
+    const d = await p.$('[data-act=setDone]'); if (d) await d.click();
+    const r = await p.$('[data-act=restSkip]'); if (r) await r.click();
+  }
+  check((await state(p)).sessions.length === 1, 'workout not saved');
+  for (const t of ['workouts', 'library', 'progress', 'gear']) { await p.click(`[data-act=tab][data-arg=${t}]`); await shot('7-' + t, t !== 'library'); }
+  await p.click('[data-act=tab][data-arg=library]'); await p.click('.lc >> nth=3'); await p.click('[data-act=closeSheet]');
+  await p.click('[data-act=tab][data-arg=workouts]');
+  const nB = (await state(p)).routines.find((r) => r.id === 'B').items.length;
+  await p.click('[data-act=edit][data-arg=B]'); await p.click('[data-act=edAdd]'); await p.click('[data-act=pick] >> nth=2'); await p.click('[data-act=edSave]');
+  check((await state(p)).routines.find((r) => r.id === 'B').items.length === nB + 1, 'routine editor did not add an exercise');
+  // change answers: history must survive
+  await p.click('[data-act=tab][data-arg=gear]'); await p.click('[data-act=redo]');
+  await p.click('[data-act=obNext]'); await p.click('[data-act=obNext]'); await p.click('[data-act=obNext]'); await p.click('[data-act=obFinish]');
+  check((await state(p)).sessions.length === 1, 'rebuilding the plan lost history');
+  await p.close();
+
+  // ---------- 2. existing user (data saved before first-time setup existed) ----------
+  const legacy = fs.readFileSync(__dirname + '/fixtures/legacy-state.json', 'utf8');
+  p = await newPage(b);
+  await p.goto(URL);
+  await p.evaluate((d) => localStorage.setItem('homestrength_v1', d), legacy);
+  await p.reload();
+  check(!(await p.$('#ob_name')), 'existing user was sent to first-time setup');
+  check((await p.textContent('header')).includes('Workout B'), 'existing rotation lost');
+  await p.screenshot({ path: `${OUT}/8-existing-today.png`, fullPage: true });
+  s = await state(p);
+  check(s.sessions.length === 1 && s.joints.knee.status === 'flagged', 'existing data changed');
+  const travel = await p.evaluate(() => [...document.querySelectorAll('[data-act=start][data-arg=travel]')].length);
+  check(travel === 1, 'no travel workout button');
+  await p.click('[data-act=tab][data-arg=workouts]');
+  const moves = await p.evaluate(() => document.querySelector('[data-act=start][data-arg=travel]').closest('.card').textContent);
+  check(/Glute Bridge/.test(moves) && /Wall Push-Up/.test(moves), 'travel workout picks: ' + moves);
+  check(!/Split Squat|Lunge|Knee Push-Up/.test(moves), 'travel workout ignores knee/wrist limits: ' + moves);
+  await p.click('[data-act=start][data-arg=travel]');
+  await p.screenshot({ path: `${OUT}/9-travel-player.png` });
+  await b.close();
+  if (errs.length) { console.log('FAIL\n' + errs.join('\n')); process.exit(1); }
+  console.log('PASS: setup, workout, screens, editor, rebuild, existing data and travel workout all OK');
+})();

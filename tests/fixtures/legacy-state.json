@@ -1,0 +1,265 @@
+{
+ "v": 1,
+ "updatedAt": 1796000000000,
+ "disclaimerOk": true,
+ "profile": {
+  "goal": "recomp",
+  "days": 3,
+  "minutes": 20,
+  "exp": "beginner"
+ },
+ "joints": {
+  "knee": {
+   "status": "flagged",
+   "max": "l",
+   "lastSharp": null,
+   "note": ""
+  },
+  "low_back": {
+   "status": "caution",
+   "max": "m",
+   "lastSharp": null,
+   "note": ""
+  },
+  "wrist": {
+   "status": "caution",
+   "max": "m",
+   "lastSharp": null,
+   "note": ""
+  },
+  "shoulder": {
+   "status": "ok",
+   "max": "h",
+   "lastSharp": null,
+   "note": ""
+  }
+ },
+ "paused": [
+  "squat"
+ ],
+ "reentry": [],
+ "equipment": [
+  {
+   "id": "kb",
+   "type": "kettlebell",
+   "name": "Kettlebell",
+   "mode": "fixed",
+   "weights": [
+    15
+   ]
+  },
+  {
+   "id": "dbs",
+   "type": "dumbbell",
+   "name": "Dumbbells",
+   "mode": "range",
+   "min": 5,
+   "max": 50,
+   "inc": 5
+  },
+  {
+   "id": "bench",
+   "type": "bench",
+   "name": "Bench",
+   "mode": "none"
+  },
+  {
+   "id": "mat",
+   "type": "mat",
+   "name": "Mat",
+   "mode": "none"
+  }
+ ],
+ "routines": [
+  {
+   "id": "A",
+   "name": "Workout A",
+   "kind": "workout",
+   "items": [
+    {
+     "ex": "bench_hip_thrust",
+     "sets": 2,
+     "min": 8,
+     "max": 12,
+     "unit": "reps",
+     "side": false,
+     "w": null,
+     "rest": 60,
+     "group": "",
+     "note": ""
+    },
+    {
+     "ex": "flat_db_bench_press",
+     "sets": 2,
+     "min": 8,
+     "max": 12,
+     "unit": "reps",
+     "side": false,
+     "w": 15,
+     "rest": 60,
+     "group": "",
+     "note": ""
+    },
+    {
+     "ex": "one_arm_db_row",
+     "sets": 2,
+     "min": 8,
+     "max": 12,
+     "unit": "reps",
+     "side": true,
+     "w": 20,
+     "rest": 60,
+     "group": "",
+     "note": ""
+    },
+    {
+     "ex": "dead_bug",
+     "sets": 2,
+     "min": 6,
+     "max": 10,
+     "unit": "reps",
+     "side": true,
+     "w": null,
+     "rest": 45,
+     "group": "",
+     "note": ""
+    }
+   ]
+  },
+  {
+   "id": "B",
+   "name": "Workout B",
+   "kind": "workout",
+   "items": [
+    {
+     "ex": "db_romanian_deadlift",
+     "sets": 2,
+     "min": 8,
+     "max": 12,
+     "unit": "reps",
+     "side": false,
+     "w": 15,
+     "rest": 60,
+     "group": "",
+     "note": ""
+    },
+    {
+     "ex": "chest_supported_db_row",
+     "sets": 2,
+     "min": 8,
+     "max": 12,
+     "unit": "reps",
+     "side": false,
+     "w": 15,
+     "rest": 60,
+     "group": "",
+     "note": ""
+    },
+    {
+     "ex": "suitcase_carry",
+     "sets": 2,
+     "min": 30,
+     "max": 40,
+     "unit": "secs",
+     "side": true,
+     "w": 15,
+     "rest": 45,
+     "group": "",
+     "note": ""
+    },
+    {
+     "ex": "bird_dog",
+     "sets": 2,
+     "min": 6,
+     "max": 10,
+     "unit": "reps",
+     "side": true,
+     "w": null,
+     "rest": 45,
+     "group": "",
+     "note": ""
+    }
+   ]
+  },
+  {
+   "id": "cooldown",
+   "name": "Cooldown",
+   "kind": "stretch",
+   "items": [
+    {
+     "ex": "cat_cow",
+     "sets": 1,
+     "min": 10,
+     "max": 10,
+     "unit": "reps",
+     "side": false,
+     "w": null,
+     "rest": 0,
+     "group": "",
+     "note": ""
+    },
+    {
+     "ex": "childs_pose",
+     "sets": 1,
+     "min": 45,
+     "max": 45,
+     "unit": "secs",
+     "side": false,
+     "w": null,
+     "rest": 0,
+     "group": "",
+     "note": ""
+    }
+   ]
+  }
+ ],
+ "plan": {
+  "rotation": [
+   "A",
+   "B"
+  ],
+  "cooldown": true
+ },
+ "progress": {},
+ "pain": [],
+ "deleted": [],
+ "deloadUntil": null,
+ "lastDeload": null,
+ "deloadSnooze": null,
+ "sessions": [
+  {
+   "id": "s1",
+   "date": "2026-11-28",
+   "started": 1795960800000,
+   "minutes": 19,
+   "routineId": "A",
+   "name": "Workout A",
+   "kind": "workout",
+   "items": [
+    {
+     "ex": "bench_hip_thrust",
+     "unit": "reps",
+     "side": false,
+     "min": 8,
+     "max": 12,
+     "sets": [
+      {
+       "w": null,
+       "reps": 12,
+       "secs": null,
+       "rir": 2,
+       "pain": null
+      },
+      {
+       "w": null,
+       "reps": 12,
+       "secs": null,
+       "rir": 2,
+       "pain": null
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
