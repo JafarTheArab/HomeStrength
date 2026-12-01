@@ -564,6 +564,7 @@ function vToday(){
   }else h+=`<div class="card">No workout in your plan yet. <button class="btn sm" data-act="tab" data-arg="workouts">Pick one</button></div>`;
   if(S.reentry.includes('squat')&&!S.routines.some(r=>r.items.some(i=>EX[i.ex].ladder==='squat')))h+=`<div class="note go"><b>Ready to try squats again?</b>Start with bodyweight box squats to a high seat, only in the pain-free range. Lower the seat gradually, and add weight last.<div class="row" style="margin-top:8px"><button class="btn sm" data-act="addSquat">Add to Workout A</button></div></div>`;
   {const tr=routine('travel');if(tr&&tr.items.length)h+=`<h2>Away from home</h2><button class="btn" style="width:100%;justify-content:space-between;text-align:left" data-act="start" data-arg="travel"><span>Travel workout · no equipment<br><span class="small mute" style="font-weight:500">${tr.items.map(i=>esc(EX[i.ex].name)).join(' · ')}</span></span><span class="small mute">${estMinutes(tr)} min</span></button>`;}
+  h+=`<button class="btn" style="width:100%;margin-top:10px" data-act="build">Something different today? Build a workout</button>`;
   h+=`<h2>Stretch</h2><div class="grid2"><button class="btn" data-act="start" data-arg="stretch5">Quick stretch · 5 min</button><button class="btn" data-act="start" data-arg="stretch2">Floor stretch for two · 10 min</button></div>`;
   h+=jointCards(true);
   h+=`</div></main>`;return h;
@@ -591,6 +592,7 @@ let FOCUSMODE='w';
 function vWorkouts(){
   let h=header('Workouts','Your plan rotates through these in order. Open the app and it picks the next one.');
   h+=`<main class="gut"><div class="wrap">`;
+  h+=`<button class="btn hot big" style="margin-top:16px" data-act="build">Build a workout</button><p class="small mute">Pick a focus, the equipment you want to use and how long you have. It suggests the moves, you adjust them, and it's saved to your routines.</p>`;
   h+=`<h2>Your plan</h2><div class="card"><div class="row">${S.plan.rotation.map((id,i)=>{const r=routine(id);return r?`<span class="tag" style="font-size:16px">${i+1}. ${esc(r.name)}</span>`:''}).join('')}</div><label class="row small" style="margin-top:10px"><input type="checkbox" data-bind="cooldown" ${S.plan.cooldown?'checked':''}> Add the 3-minute cooldown after every workout</label></div>`;
   {const tr=routine('travel');if(tr)h+=`<h2>Away from home</h2>`+routineCard(tr,false);}
   h+=`<h2>Your routines</h2>`+S.routines.map(r=>routineCard(r,true)).join('')+`<button class="btn" data-act="newRoutine">+ New routine</button>`;
@@ -690,22 +692,27 @@ function exInfoHtml(id){
 }
 let EDIT=null;
 function editorHtml(){
-  const r=EDIT;let h=sheetHd(r.isNew?'New routine':'Edit routine');
-  h+=`<label class="f" for="ed_name">Name</label><input type="text" id="ed_name" value="${esc(r.name)}"><label class="row small" style="margin-top:8px"><input type="checkbox" id="ed_stretch" ${r.kind==='stretch'?'checked':''}> Stretch routine (no cooldown added)</label>`;
+  const r=EDIT;let h=sheetHd(r.fromBuilder?'Your new workout':r.isNew?'New routine':'Edit routine',r.fromBuilder?'Swap, remove, add or reorder anything. Then save it.':'');
+  h+=`<label class="f" for="ed_name">Name</label><input type="text" id="ed_name" value="${esc(r.name)}">`;
+  if(r.fromBuilder){h+=`<label class="row small" style="margin-top:8px"><input type="checkbox" id="ed_plan" ${r.addPlan?'checked':''}> Add to my weekly rotation (otherwise it waits in Workouts until you pick it)</label>`;
+    if(!r.items.length)h+=`<div class="note warn">${r.own?'Tap "+ Add exercise" to pick your moves.':'No moves fit that focus with the equipment you picked and your joint limits. Add equipment in the builder, or pick moves yourself below.'}</div>`}
+  h+=`<label class="row small" style="margin-top:8px"><input type="checkbox" id="ed_stretch" ${r.kind==='stretch'?'checked':''}> Stretch routine (no cooldown added)</label>`;
   r.items.forEach((i,k)=>{const e=EX[i.ex];const ws=weightsFor(e);const ss=i.group&&r.items[k+1]&&r.items[k+1].group===i.group;
     h+=`<div class="item${i.group?' ss':''}"><div class="spread"><b>${k+1}. ${esc(e.name)}</b><div class="row" style="gap:4px"><button class="btn sm" data-act="edUp" data-arg="${k}" aria-label="Move up">↑</button><button class="btn sm" data-act="edDown" data-arg="${k}" aria-label="Move down">↓</button><button class="btn sm" data-act="edSwap" data-arg="${k}">Change</button><button class="btn sm ghost bad" data-act="edDel" data-arg="${k}">Remove</button></div></div>
     <div class="mini" style="margin-top:6px"><div><label for="e${k}s">Sets</label><input type="number" min="1" max="6" id="e${k}s" data-ed="${k}|sets" value="${i.sets}"></div><div><label for="e${k}mn">Min ${i.unit==='secs'?'sec':'reps'}</label><input type="number" min="1" id="e${k}mn" data-ed="${k}|min" value="${i.min}"></div><div><label for="e${k}mx">Max ${i.unit==='secs'?'sec':'reps'}</label><input type="number" min="1" id="e${k}mx" data-ed="${k}|max" value="${i.max}"></div><div><label for="e${k}r">Rest</label><select id="e${k}r" data-ed="${k}|rest">${[0,15,30,45,60,90,120].map(v=>`<option value="${v}"${i.rest==v?' selected':''}>${v}s</option>`).join('')}</select></div>
     ${ws.length?`<div><label for="e${k}w">Weight (lb)</label><select id="e${k}w" data-ed="${k}|w"><option value="">Pick later</option>${ws.map(v=>`<option value="${v}"${i.w==v?' selected':''}>${fmtW(v)}</option>`).join('')}</select></div>`:''}<div><label for="e${k}u">Count by</label><select id="e${k}u" data-ed="${k}|unit"><option value="reps"${i.unit==='reps'?' selected':''}>reps</option><option value="secs"${i.unit==='secs'?' selected':''}>seconds</option></select></div><div><label for="e${k}sd">Sides</label><select id="e${k}sd" data-ed="${k}|side"><option value="0">both together</option><option value="1"${i.side?' selected':''}>each side</option></select></div></div>
     ${k<r.items.length-1?`<label class="row small" style="margin-top:6px"><input type="checkbox" data-act="edSS" data-arg="${k}" ${ss?'checked':''}> Superset with the next move (no rest between)</label>`:''}</div>`});
-  h+=`<div class="row" style="margin:12px 0"><button class="btn" data-act="edAdd">+ Add exercise</button></div><div class="grid2"><button class="btn" data-act="closeSheet">Cancel</button><button class="btn hot" data-act="edSave">Save routine</button></div>`;
+  h+=`<div class="row" style="margin:12px 0"><button class="btn" data-act="edAdd">+ Add exercise</button></div>${r.fromBuilder?`<div class="grid3"><button class="btn" data-act="closeSheet">Cancel</button><button class="btn" data-act="edSave">Save</button><button class="btn hot" data-act="edSaveStart">Save and start</button></div>`:`<div class="grid2"><button class="btn" data-act="closeSheet">Cancel</button><button class="btn hot" data-act="edSave">Save routine</button></div>`}`;
   return h;
 }
 let PICK={q:'',for:null};
 function pickerHtml(){
-  let h=sheetHd('Pick an exercise','Showing moves you have equipment for and that suit your joints.');
+  const T=PICK.types?new Set(PICK.types):null;
+  let h=sheetHd('Pick an exercise',T?`Showing moves for ${T.size?[...T].map(t=>EQT[t]?.n||t).join(', '):'no equipment'} that suit your joints.`:'Showing moves you have equipment for and that suit your joints.');
+  if(T)h+=`<div class="row" style="margin-bottom:8px"><button class="chip" data-act="pickAll">Show moves for all my equipment</button></div>`;
   h+=`<input type="search" id="pickq" placeholder="Search" value="${esc(PICK.q)}" aria-label="Search">`;
   const q=PICK.q.toLowerCase();
-  const list=Object.values(EX).filter(e=>usable(e)&&(!q||e.name.toLowerCase().includes(q)||e.pattern.includes(q)||e.primary.join(' ').includes(q)));
+  const list=Object.values(EX).filter(e=>(T?hasEquip(e,T)&&isSafe(e):usable(e))&&(!q||e.name.toLowerCase().includes(q)||e.pattern.includes(q)||e.primary.join(' ').includes(q)));
   const groups={};list.forEach(e=>(groups[e.pattern]=groups[e.pattern]||[]).push(e));
   h+=Object.entries(groups).map(([p,es])=>`<h3 style="margin-top:14px">${esc(PATTERNS[p]||p)}</h3><div class="row">${es.map(e=>`<button class="chip" data-act="pick" data-arg="${e.id}">${esc(e.name)}</button>`).join('')}</div>`).join('');
   return h;
@@ -891,6 +898,7 @@ function vSetup(){
     if(prev.notes.length)h+=prev.notes.map(n=>`<div class="note go">${esc(n)}</div>`).join('');
     h+=`<p class="small mute">Every move can be swapped or edited later under Workouts. The app suggests small steps up as you get stronger.</p>`;
   }
+  if(o.step===4&&!o.redo)h+=`<button class="btn" style="width:100%;margin-top:14px" data-act="obFinishBuild">Finish, then build a specific workout too</button>`;
   if(o.step>0)h+=`<div class="grid2" style="margin-top:18px"><button class="btn" data-act="obBack">${o.step===1&&o.redo?'Cancel':'Back'}</button><button class="btn hot" data-act="${o.step===4?'obFinish':'obNext'}">${o.step===4?(o.redo?'Use this plan':'Start using Home Strength'):'Next'}</button></div>`;
   h+=`</div></main>`;return h;
 }
@@ -935,6 +943,64 @@ function obPlan(){
   if(o.body.knee==='sharp')notes.push('Knees: squats and lunges are paused. Your legs get hip-focused work instead. After 1-2 weeks with no sharp pain, the app brings squats back gently.');
   const est=out.routines.map(r=>estMinutes(r));
   return{routines:out.routines,cool:cd,est,notes};
+}
+/* ============ workout builder (targeted workout, saved to routines) ============ */
+const BFOCUS={
+ full:['Full body',['squat|glute_bridge','push_horizontal','pull_horizontal','hinge','core_anti_extension','carry','push_vertical','core_anti_rotation','lunge','pull_vertical']],
+ upper:['Upper body',['push_horizontal','pull_horizontal','push_vertical|push_incline','pull_vertical','shoulders_accessory','m:biceps','m:triceps','core_anti_extension']],
+ lower:['Lower body',['squat|glute_bridge','hinge','lunge|glute_bridge','glute_bridge','calves','m:hamstrings','core_anti_rotation']],
+ push:['Push',['push_horizontal','push_vertical','push_incline','m:triceps','m:side_delts','core_anti_extension']],
+ pull:['Pull',['pull_horizontal','pull_vertical','m:biceps','m:rear_delts','carry','m:upper_back']],
+ arms:['Arms',['m:biceps','m:triceps','m:biceps','m:triceps','m:forearms','carry']],
+ shoulders:['Shoulders',['push_vertical','m:side_delts','m:rear_delts','m:front_delts','m:lower_traps','pull_horizontal']],
+ chest:['Chest',['push_horizontal','push_incline','m:chest','push_horizontal','m:triceps']],
+ back:['Back',['pull_horizontal','pull_vertical','m:rear_delts','m:upper_back','hinge','core_anti_rotation']],
+ legs:['Legs',['squat|glute_bridge','lunge|glute_bridge','hinge','m:hamstrings','calves','glute_bridge']],
+ glutes:['Glutes',['glute_bridge','hinge','glute_bridge','lunge','m:glutes','p:core_lateral']],
+ core:['Core',['core_anti_extension','core_anti_rotation','p:core_lateral','carry','core_anti_extension','m:abs']],
+ mobility:['Mobility',[]],
+ own:["I'll pick my own moves",[]]
+};
+const MOB_ORDER=['cat_cow','worlds_greatest_stretch','kneeling_hip_flexor_stretch','figure_4_stretch','lying_hamstring_stretch_towel','thread_the_needle','doorway_pec_stretch','supine_knees_to_side_twist','butterfly_stretch','floor_angels','ankle_rocks','pigeon_stretch','seated_straddle_reach','couch_stretch','chin_tucks','childs_pose'];
+let BLD=null;
+function bldNew(){return{focus:'full',types:[...ownedTypes()].filter(t=>t!=='mat'),minutes:Math.min(S.profile.minutes||20,30),style:'straight'}}
+function bldItems(b){
+  const T=new Set(b.types);const ok=e=>e&&hasEquip(e,T)&&isSafe(e);
+  const g=GOALS[S.profile.goal]||GOALS.recomp;const sets=S.profile.exp==='beginner'?2:g.sets;const cap=EXP_CAP[S.profile.exp]||2;
+  const gear=b.types.filter(t=>EQT[t]&&t!=='towel').map(t=>EQT[t].n.replace(/ \(pair\)| and plates/,''));
+  const name=`${BFOCUS[b.focus][0].replace("I'll pick my own moves",'My workout')} · ${gear.length?gear.slice(0,2).join(' + ')+(gear.length>2?' +':''):'no equipment'}`;
+  if(b.focus==='own')return{name,items:[]};
+  if(b.focus==='mobility'){const k=Math.max(4,Math.round(b.minutes*60/75));return{name,items:MOB_ORDER.filter(id=>ok(EX[id])).slice(0,k).map(id=>defItem(id,true))}}
+  const circuit=b.style==='circuit';
+  const n=Math.max(2,Math.min(8,circuit?Math.floor((b.minutes*60/sets-60)/50):Math.floor(b.minutes/(sets*(45+60)/60+.5))));
+  const used=new Set();
+  const cands=tok=>{if(LADDERS[tok])return LADDERS[tok].filter(id=>!(tok==='pull_horizontal'&&id==='db_rear_delt_fly'));
+    const all=Object.values(EX).filter(e=>e.pattern!=='mobility').sort((x,y)=>x.level-y.level);
+    if(tok.startsWith('m:'))return all.filter(e=>e.primary.includes(tok.slice(2))).map(e=>e.id);
+    if(tok.startsWith('p:'))return all.filter(e=>e.pattern===tok.slice(2)).map(e=>e.id);return[]};
+  const items=[];const slots=BFOCUS[b.focus][1];
+  for(let pass=0;pass<2&&items.length<n;pass++)for(const slot of slots){if(items.length>=n)break;
+    for(const tok of slot.split('|')){const c=cands(tok).filter(id=>ok(EX[id])&&!used.has(id));if(!c.length)continue;
+      const fit=c.filter(id=>EX[id].level<=cap);const id=fit.length?fit[fit.length-1]:c[0];used.add(id);
+      const d=defItem(id);d.sets=sets;if(d.unit==='reps'){d.min=g.min;d.max=g.max}if(circuit){d.group='C';d.rest=60}items.push(d);break}}
+  return{name,items};
+}
+function builderHtml(){
+  const b=BLD;const own=ownedTypes();
+  let h=sheetHd('Build a workout','Pick what you want. It suggests moves that fit your joints, and you can change any of them.');
+  h+=`<h3 style="margin-top:8px">Focus</h3><div class="row">${Object.entries(BFOCUS).map(([k,[n]])=>`<button class="chip${b.focus===k?' on':''}" data-act="bSet" data-arg="focus|${k}">${esc(n)}</button>`).join('')}</div>`;
+  h+=`<h3 style="margin-top:16px">Equipment for this workout</h3><div class="row" style="margin-bottom:6px"><button class="chip${b.types.length?'':' on'}" data-act="bNone">No equipment</button><button class="chip" data-act="bMine">Everything I own</button></div>`;
+  const chip=t=>`<button class="chip${b.types.includes(t)?' on':''}" data-act="bEq" data-arg="${t}">${esc(EQT[t].n)}</button>`;
+  const mine=Object.keys(EQT).filter(t=>own.has(t)&&t!=='mat'),other=Object.keys(EQT).filter(t=>!own.has(t)&&t!=='mat');
+  h+=`<div class="row">${mine.map(chip).join('')}</div>`;
+  if(other.length)h+=`<details style="margin-top:8px"${b.types.some(t=>!own.has(t))?' open':''}><summary class="small" style="cursor:pointer">Using gear you don't own? (gym, hotel, a friend's place)</summary><div class="row" style="margin-top:8px">${other.map(chip).join('')}</div></details>`;
+  if(b.types.some(t=>!own.has(t)&&EQT[t].load))h+=`<p class="small mute">Weights for gear you don't own aren't tracked: log the reps and note the weight yourself.</p>`;
+  if(b.focus!=='own'){
+    h+=`<h3 style="margin-top:16px">Time</h3>${`<div class="row">${[10,15,20,30,45].map(m=>`<button class="chip${b.minutes===m?' on':''}" data-act="bSet" data-arg="minutes|${m}">${m} min</button>`).join('')}</div>`}`;
+    if(b.focus!=='mobility')h+=`<h3 style="margin-top:16px">Style</h3><div class="row"><button class="chip${b.style==='straight'?' on':''}" data-act="bSet" data-arg="style|straight">Sets with rest</button><button class="chip${b.style==='circuit'?' on':''}" data-act="bSet" data-arg="style|circuit">Circuit: move to move, rest after each round</button></div>`;
+  }
+  h+=`<button class="btn hot big" style="margin-top:18px" data-act="bBuild">${b.focus==='own'?'Start picking moves':'Suggest moves'}</button>`;
+  return h;
 }
 /* ============ events ============ */
 document.addEventListener('click',ev=>{
@@ -987,11 +1053,20 @@ const ACTS={
  edDown:k=>{edRead();k=+k;const a=EDIT.items;if(k<a.length-1){[a[k+1],a[k]]=[a[k],a[k+1]]}refreshSheet()},
  edDel:k=>{edRead();EDIT.items.splice(+k,1);refreshSheet()},
  edSS:(k,b)=>{edRead();k=+k;const a=EDIT.items;if(b.checked){const g=a[k].group||String.fromCharCode(65+k);a[k].group=g;a[k+1].group=g}else{a[k+1].group=''; if(!(k>0&&a[k-1].group===a[k].group))a[k].group=''}refreshSheet()},
- edAdd:()=>{edRead();PICK={q:'',for:null};const ed=EDIT;openSheet(pickerHtml);EDIT=ed},
- edSwap:k=>{edRead();PICK={q:'',for:+k};const ed=EDIT;openSheet(pickerHtml);EDIT=ed},
+ edAdd:()=>{edRead();PICK={q:'',for:null,types:EDIT.types||null};const ed=EDIT;openSheet(pickerHtml);EDIT=ed},
+ edSwap:k=>{edRead();PICK={q:'',for:+k,types:EDIT.types||null};const ed=EDIT;openSheet(pickerHtml);EDIT=ed},
  pick:id=>{if(PICK.swapPlayer){PICK.swapPlayer=false;const d=DRAFT;const item=d.items[d.steps[d.pos].it];item.orig=item.orig||item.ex;item.ex=id;item.unit=/time/.test(EX[id].dose_type)?'secs':'reps';item.side=/per_side/.test(EX[id].dose_type);if(item.unit==='secs'&&item.max<15){item.min=20;item.max=40}if(item.unit==='reps'&&item.max>20){item.min=8;item.max=12}item.t=target(item);initCur();saveDraft();closeSheet();renderPlayer();return}
    const d=defItem(id,EDIT.kind==='stretch');if(PICK.for!=null){const old=EDIT.items[PICK.for];EDIT.items[PICK.for]={...d,sets:old.sets,rest:old.rest,group:old.group}}else EDIT.items.push(d);openSheet(editorHtml)},
- edSave:()=>{edRead();const r=EDIT;delete r.isNew;const i=S.routines.findIndex(x=>x.id===r.id);if(i>=0)S.routines[i]=r;else S.routines.push(r);save();closeSheet();render()},
+ edSave:(a,b,ev,start)=>{edRead();const r=EDIT;if(r.addPlan&&!S.plan.rotation.includes(r.id))S.plan.rotation.push(r.id);['isNew','fromBuilder','types','addPlan','own'].forEach(k=>delete r[k]);const i=S.routines.findIndex(x=>x.id===r.id);if(i>=0)S.routines[i]=r;else S.routines.push(r);save();closeSheet();render();if(start&&r.items.length)startSession(r.id)},
+ edSaveStart:()=>ACTS.edSave(null,null,null,true),
+ pickAll:()=>{PICK.types=null;const ed=EDIT;refreshSheet();EDIT=ed},
+ build:()=>{BLD=bldNew();openSheet(builderHtml)},
+ bSet:a=>{const [f,v]=a.split('|');BLD[f]=f==='minutes'?+v:v;refreshSheet()},
+ bEq:t=>{const T=new Set(BLD.types);T.has(t)?T.delete(t):T.add(t);BLD.types=[...T];refreshSheet()},
+ bNone:()=>{BLD.types=[];refreshSheet()},
+ bMine:()=>{BLD.types=[...ownedTypes()].filter(t=>t!=='mat');refreshSheet()},
+ bBuild:()=>{const b=BLD;const out=bldItems(b);EDIT={id:'R'+uid(),name:out.name,kind:b.focus==='mobility'?'stretch':'workout',items:out.items,isNew:true,fromBuilder:true,own:b.focus==='own',types:b.types,addPlan:false};openSheet(editorHtml)},
+ obFinishBuild:()=>{ACTS.obFinish();BLD=bldNew();openSheet(builderHtml)},
  gen:()=>{const p={goal:$('#g_goal').value,exp:$('#g_exp').value,days:+$('#g_days').value,minutes:+$('#g_min').value};S.profile={...S.profile,...p};save();const out=generatePlan(p);window._gen=out;
    $('#genout').innerHTML=`<div style="margin-top:14px">${out.routines.map((r,k)=>`<div class="item"><b>${esc(r.name)}</b> <span class="small mute">· about ${out.est[k]} min with cooldown</span><ol class="small" style="margin:6px 0;padding-left:20px">${r.items.map(i=>`<li>${esc(EX[i.ex].name)}: ${esc(itemTargetText(i))}</li>`).join('')}</ol></div>`).join('')}<p class="small mute">Rotate ${out.routines.map(r=>r.name.slice(-1)).join(', ')} through the week, ${p.days} days a week, a day or two apart.${S.paused.includes('squat')?' Squat ladder is paused for your knee, so knee work uses glute bridge variations.':''}</p><button class="btn hot" data-act="usePlan">Use this plan</button></div>`},
  usePlan:()=>{const out=window._gen;if(!out)return;S.routines.push(...out.routines);S.plan.rotation=out.routines.map(r=>r.id);save();VIEW='today';render();window.scrollTo(0,0)},
@@ -1027,7 +1102,7 @@ const ACTS={
    if(p.kind==='sharp'){item.stopped=true;item.sets_log.push({w:d.cur.w,reps:item.unit==='secs'?null:0,secs:item.unit==='secs'?0:null,rir:null,pain:{joint:p.joint,kind:'sharp'}});d.items.forEach(x=>{if(x!==item&&!x.sets_log.length&&!isSafe(EX[x.ex])){const sw=swapFor(x.ex);if(sw&&sw!==x.ex){x.orig=x.ex;x.ex=sw;x.t=target(x)}else x.skipped=true}});saveDraft();advance()}else{saveDraft();renderPlayer()}}
 };
 function edRead(){
-  if(!EDIT)return;const n=$('#ed_name');if(n)EDIT.name=n.value.trim()||'My routine';const s=$('#ed_stretch');if(s)EDIT.kind=s.checked?'stretch':'workout';
+  if(!EDIT)return;const n=$('#ed_name');if(n)EDIT.name=n.value.trim()||'My routine';const pl=$('#ed_plan');if(pl)EDIT.addPlan=pl.checked;const s=$('#ed_stretch');if(s)EDIT.kind=s.checked?'stretch':'workout';
   document.querySelectorAll('[data-ed]').forEach(el=>{const [k,f]=el.dataset.ed.split('|');const it=EDIT.items[+k];if(!it)return;let v=el.value;
     if(f==='w')it.w=v===''?null:+v;else if(f==='unit')it.unit=v;else if(f==='side')it.side=v==='1';else it[f]=Math.max(f==='rest'?0:1,+v||0)});
   EDIT.items.forEach(i=>{if(i.max<i.min)i.max=i.min});
@@ -1050,6 +1125,7 @@ document.addEventListener('change',ev=>{
   if(t.id==='importf'&&t.files[0]){const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(!d||!Array.isArray(d.sessions)||!Array.isArray(d.equipment))throw 0;const months=new Set([...S.sessions,...d.sessions].map(s=>s.date.slice(0,7)));S=migrate({...defaultState(),...d});S.profile.onboarded=true;S.disclaimerOk=true;save([...months]);render();$('#exportout').innerHTML='<p class="note go">Imported.</p>'}catch(e){$('#exportout').innerHTML='<p class="note bad">That file is not a Home Strength export.</p>'}};r.readAsText(t.files[0])}
 });
 
+window.HS_TEST={EX,LADDERS};
 render();
 if(DRAFT&&DRAFT.phase==='rest'){DRAFT.phase='set';DRAFT.pos++;initCur()}
 if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js').catch(()=>{})}

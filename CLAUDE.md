@@ -40,13 +40,18 @@ YouTube search links.
 - First-time setup: `vSetup` (steps 0-4, state in `OB`), `obApply` writes answers into the state, `obPlan` builds
   Workout A/B(/C) with `generatePlan` plus a cooldown from the answers. "Change my answers" (Setup tab) reruns it and
   keeps history and custom routines. `migrate()` marks data saved before setup existed as already set up.
+- Workout builder (`BFOCUS`, `bldNew`, `bldItems`, `builderHtml`, actions `build`/`bSet`/`bEq`/`bBuild`): pick focus,
+  equipment for this workout (owned or not), time and style (sets or circuit = one superset group 'C'); suggestions
+  respect joint limits; result opens in the routine editor (`EDIT.fromBuilder`, picker limited to `EDIT.types`), saved
+  to routines, optionally added to the rotation. Opened from Workouts, Today and the end of first-time setup.
+- `window.HS_TEST` exposes the exercise data for the tests only.
 - `sw.js`: offline cache. Bump `VERSION` when adding or renaming files.
 
 ## Tests (run from the repo root)
 - `python3 -m http.server 8767` then `node tests/e2e.cjs`: phone-sized browser runs first-time setup as a new person
-  (sore ankles, knots), plays Workout A (with a sharp-pain flag), visits every tab, edits a routine, reruns setup
+  (sore ankles, knots), plays Workout A (with a sharp-pain flag), visits every tab, edits a routine, uses the workout builder (dumbbells-only upper body, circuit, pick-your-own), reruns setup
   (history must survive); then loads generic saved data from before setup existed (`tests/fixtures/legacy-state.json`) (no setup shown, data untouched,
-  travel workout respects knee and wrist limits). Fails on any page error. Screenshots in `tests/out/` (gitignored). Look at them before reporting.
+  travel workout and a no-equipment lower-body build respect knee and wrist limits). Fails on any page error. Screenshots in `tests/out/` (gitignored). Look at them before reporting.
 
 ## Conventions
 - Commit as the repo owner (same author name and email as the existing commits), committer Claude

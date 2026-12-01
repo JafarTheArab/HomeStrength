@@ -40,7 +40,9 @@ const state = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('homestren
   await shot('3-setup-gear');
   await p.click('[data-act=obNext]');
   await shot('4-setup-plan');
-  await p.click('[data-act=obFinish]');
+  await p.click('[data-act=obFinishBuild]'); // finish setup and go straight to the workout builder
+  check(await p.$('[data-act=bBuild]'), 'builder did not open after setup');
+  await p.click('[data-act=closeSheet]');
   let s = await state(p);
   check(s.profile.name === 'Sam' && s.profile.onboarded, 'profile not saved');
   check(s.joints.ankle.status === 'caution' && s.joints.knee.status === 'ok', 'joint answers not applied');
@@ -67,6 +69,38 @@ const state = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('homestren
   const nB = (await state(p)).routines.find((r) => r.id === 'B').items.length;
   await p.click('[data-act=edit][data-arg=B]'); await p.click('[data-act=edAdd]'); await p.click('[data-act=pick] >> nth=2'); await p.click('[data-act=edSave]');
   check((await state(p)).routines.find((r) => r.id === 'B').items.length === nB + 1, 'routine editor did not add an exercise');
+  // ---- workout builder: upper body, dumbbells only, save to rotation and start ----
+  const onlyUses = (ids, allowed) => p.evaluate(([ids, allowed]) => ids.every((id) => window.HS_TEST.EX[id].equipment.every((g) => g.split('/').some((t) => allowed.includes(t)))), [ids, allowed]);
+  await p.click('[data-act=build]');
+  await p.click('[data-act=bSet][data-arg="focus|upper"]');
+  await p.click('[data-act=bNone]'); await p.click('[data-act=bEq][data-arg=dumbbell]');
+  await p.screenshot({ path: `${OUT}/7b-builder.png`, fullPage: false });
+  await p.click('[data-act=bBuild]');
+  await p.screenshot({ path: `${OUT}/7c-builder-result.png`, fullPage: false });
+  await p.click('[data-act=edAdd]');
+  const pickerOk = await p.evaluate(() => [...document.querySelectorAll('[data-act=pick]')].map((b) => b.dataset.arg));
+  check(pickerOk.length && await onlyUses(pickerOk, ['dumbbell']), 'picker ignores builder equipment');
+  await p.click('[data-act=pick] >> nth=0');
+  await p.check('#ed_plan');
+  await p.click('[data-act=edSaveStart]');
+  check(await p.$('#player:not([hidden])'), 'save and start did not start the workout');
+  await p.click('[data-act=plExit]');
+  s = await state(p);
+  const built = s.routines[s.routines.length - 1];
+  check(built.items.length >= 4 && s.plan.rotation.includes(built.id), 'built workout not saved to routines and rotation');
+  check(await onlyUses(built.items.map((i) => i.ex), ['dumbbell']), 'built workout uses equipment that was not picked: ' + built.items.map((i) => i.ex));
+  check(!built.fromBuilder && !built.types, 'builder scratch fields saved');
+  // circuit, and pick-your-own
+  await p.click('[data-act=tab][data-arg=workouts]');
+  await p.click('[data-act=build]'); await p.click('[data-act=bSet][data-arg="focus|core"]'); await p.click('[data-act=bSet][data-arg="style|circuit"]'); await p.click('[data-act=bBuild]');
+  await p.click('[data-act=edSave]');
+  s = await state(p);
+  check(s.routines[s.routines.length - 1].items.every((i) => i.group === 'C'), 'circuit not grouped');
+  await p.click('[data-act=build]'); await p.click('[data-act=bSet][data-arg="focus|own"]'); await p.click('[data-act=bBuild]');
+  check((await p.$$('.item')).length === 0, 'pick-your-own should start empty');
+  await p.click('[data-act=edAdd]'); await p.click('[data-act=pick] >> nth=1'); await p.click('[data-act=edSave]');
+  s = await state(p);
+  check(s.routines[s.routines.length - 1].items.length === 1, 'pick-your-own not saved');
   // change answers: history must survive
   await p.click('[data-act=tab][data-arg=gear]'); await p.click('[data-act=redo]');
   await p.click('[data-act=obNext]'); await p.click('[data-act=obNext]'); await p.click('[data-act=obNext]'); await p.click('[data-act=obFinish]');
@@ -90,9 +124,17 @@ const state = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('homestren
   const moves = await p.evaluate(() => document.querySelector('[data-act=start][data-arg=travel]').closest('.card').textContent);
   check(/Glute Bridge/.test(moves) && /Wall Push-Up/.test(moves), 'travel workout picks: ' + moves);
   check(!/Split Squat|Lunge|Knee Push-Up/.test(moves), 'travel workout ignores knee/wrist limits: ' + moves);
+  // builder for an existing user with a flagged knee: lower body, no equipment -> no squats or lunges
+  await p.click('[data-act=build]'); await p.click('[data-act=bSet][data-arg="focus|lower"]'); await p.click('[data-act=bNone]'); await p.click('[data-act=bBuild]');
+  await p.click('[data-act=edSave]');
+  s = await state(p);
+  const low = s.routines[s.routines.length - 1].items.map((i) => i.ex);
+  const badLow = await p.evaluate((ids) => ids.filter((id) => ['squat', 'lunge'].includes(window.HS_TEST.EX[id].ladder) || window.HS_TEST.EX[id].equipment.length), low);
+  check(low.length >= 3 && !badLow.length, 'no-equipment lower body ignores knee or equipment: ' + low);
+  check(!s.plan.rotation.includes(s.routines[s.routines.length - 1].id), 'built workout joined rotation without being asked');
   await p.click('[data-act=start][data-arg=travel]');
   await p.screenshot({ path: `${OUT}/9-travel-player.png` });
   await b.close();
   if (errs.length) { console.log('FAIL\n' + errs.join('\n')); process.exit(1); }
-  console.log('PASS: setup, workout, screens, editor, rebuild, existing data and travel workout all OK');
+  console.log('PASS: setup, workout, screens, editor, builder, rebuild, existing data and travel workout all OK');
 })();

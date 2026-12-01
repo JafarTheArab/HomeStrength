@@ -1,6 +1,6 @@
 // Offline support: serve saved copies of the app files, refresh them in the background.
 // Bump VERSION when files are added or renamed.
-const VERSION = 'hs-v3';
+const VERSION = 'hs-v4';
 const FILES = ['./', 'index.html', 'css/app.css', 'js/app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
