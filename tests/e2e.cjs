@@ -134,7 +134,38 @@ const state = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('homestren
   check(!s.plan.rotation.includes(s.routines[s.routines.length - 1].id), 'built workout joined rotation without being asked');
   await p.click('[data-act=start][data-arg=travel]');
   await p.screenshot({ path: `${OUT}/9-travel-player.png` });
+
+  // ---------- 3. beeps when timers finish ----------
+  p = await newPage(b);
+  await p.clock.install();
+  await p.addInitScript(() => {
+    window.TONES = [];
+    const C = window.AudioContext; const o = C.prototype.createOscillator;
+    C.prototype.createOscillator = function () { const x = o.call(this); const st = x.start.bind(x); x.start = (t) => { window.TONES.push(Math.round(x.frequency.value)); st(t); }; return x; };
+  });
+  await p.goto(URL);
+  await p.evaluate((d) => localStorage.setItem('homestrength_v1', d), legacy);
+  await p.reload();
+  await p.click('[data-act=start][data-arg=stretch5]');
+  await p.click('[data-act=timerGo]');
+  await p.clock.runFor(61000);
+  let tones = await p.evaluate(() => window.TONES);
+  check(tones.filter((f) => f === 660).length === 6 && tones.filter((f) => f === 880).length >= 3 && tones.includes(1319), 'hold timer did not count down and beep: ' + tones);
+  check(/Time!/.test(await p.textContent('#clocknote')), 'hold timer did not say time is up');
+  await p.screenshot({ path: `${OUT}/10-timer-done.png` });
+  await p.click('[data-act=sound]');
+  check((await state(p)).profile.sound === false, 'beeps off not saved');
+  await p.click('[data-act=sound]');
+  await p.click('[data-act=plExit]');
+  await p.click('.btn.hot.big[data-act=start]');
+  await p.evaluate(() => { window.TONES = []; });
+  await p.click('[data-act=setDone]');
+  check(!!(await p.$('#restn')), 'no rest timer after a set');
+  await p.clock.runFor(200000);
+  tones = await p.evaluate(() => window.TONES);
+  check(tones.filter((f) => f === 660).length >= 3 && tones.includes(1319), 'rest timer did not beep: ' + tones);
+  check(!(await p.$('#restn')), 'rest did not end');
   await b.close();
   if (errs.length) { console.log('FAIL\n' + errs.join('\n')); process.exit(1); }
-  console.log('PASS: setup, workout, screens, editor, builder, rebuild, existing data and travel workout all OK');
+  console.log('PASS: setup, workout, screens, editor, builder, rebuild, existing data, travel workout and timer beeps all OK');
 })();

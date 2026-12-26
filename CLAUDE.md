@@ -34,7 +34,7 @@ YouTube search links.
   `unsafeWhy`, `swapFor`), progression engine (`target`), pain (`logPain`, `warnings`, `clearJoint`), presets and
   plan generator (`defaultRoutines`, `FOCUS`, `generatePlan`), views (`vToday`, `vWorkouts`, `vLibrary`,
   `vProgress`, `vGear`), sheets, session player (`startSession`, `renderPlayer`, `logSet`, `finishSession`),
-  click actions in `ACTS` (elements use `data-act`/`data-arg`).
+  sound/buzz/screen-on (`cue`, `unlockAudio` on every player tap since phones only allow sound after a tap, `keepAwake` wake lock; `S.profile.sound` toggle), click actions in `ACTS` (elements use `data-act`/`data-arg`).
 - Joint stress per exercise: `kbws` string (knee, low back, wrist, shoulder) of l/m/h; ankle stress comes from the
   `ANKLE` map (default low). Tag honestly.
 - First-time setup: `vSetup` (steps 0-4, state in `OB`), `obApply` writes answers into the state, `obPlan` builds
@@ -51,7 +51,7 @@ YouTube search links.
 - `python3 -m http.server 8767` then `node tests/e2e.cjs`: phone-sized browser runs first-time setup as a new person
   (sore ankles, knots), plays Workout A (with a sharp-pain flag), visits every tab, edits a routine, uses the workout builder (dumbbells-only upper body, circuit, pick-your-own), reruns setup
   (history must survive); then loads generic saved data from before setup existed (`tests/fixtures/legacy-state.json`) (no setup shown, data untouched,
-  travel workout and a no-equipment lower-body build respect knee and wrist limits). Fails on any page error. Screenshots in `tests/out/` (gitignored). Look at them before reporting.
+  travel workout and a no-equipment lower-body build respect knee and wrist limits); then, on a fake clock, checks the hold timer and rest timer beep (3-2-1 ticks, switch sides, done) and the beeps on/off toggle. Fails on any page error. Screenshots in `tests/out/` (gitignored). Look at them before reporting.
 
 ## Conventions
 - Commit as the repo owner (same author name and email as the existing commits), committer Claude

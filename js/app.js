@@ -317,6 +317,7 @@ function migrate(x){
   x.profile.name=x.profile.name||'';
   x.joints=x.joints||{};for(const j in JOINTS)if(!x.joints[j])x.joints[j]=J0();
   x.paused=x.paused||[];x.reentry=x.reentry||[];
+  x.routines=x.routines||[];defaultRoutines().forEach(r=>{if(!x.routines.some(q=>q.id===r.id))x.routines.push(r)});
   return x;
 }
 let S;
@@ -757,8 +758,9 @@ function initCur(){
   const item=DRAFT.items[st.it];const prev=item.sets_log[item.sets_log.length-1];
   DRAFT.cur={w:prev?prev.w:item.t.w??item.w??null,reps:prev?prev.reps:(item.t.reps||item.min),secs:item.max,rir:2,pain:null};
 }
-function openPlayer(){$('#player').hidden=false;document.body.style.overflow='hidden';renderPlayer()}
-function closePlayer(){$('#player').hidden=true;document.body.style.overflow='';clearInterval(RESTT);clearInterval(TIMER);render()}
+function openPlayer(){$('#player').hidden=false;document.body.style.overflow='hidden';unlockAudio();keepAwake();renderPlayer();if(DRAFT&&DRAFT.phase==='rest')runRest();if(DRAFT&&DRAFT.timerStart)tickTimer()}
+function closePlayer(){$('#player').hidden=true;document.body.style.overflow='';clearInterval(RESTT);clearInterval(TIMER);letSleep();render()}
+const soundBtn=()=>`<p class="small" style="text-align:center;margin:10px 0 0"><button class="btn sm ghost" data-act="sound">${soundOn()?'🔔 Beeps on':'🔕 Beeps off'}</button></p>`;
 function renderPlayer(){
   const d=DRAFT;if(!d){closePlayer();return}
   const P=$('#player');
@@ -772,7 +774,7 @@ function renderPlayer(){
     const left=Math.max(0,Math.ceil((d.restEnd-Date.now())/1000));
     let k=d.pos+1;while(d.steps[k]&&(d.items[d.steps[k].it].stopped||d.items[d.steps[k].it].skipped))k++;const ns=d.steps[k];const nx=ns&&d.items[ns.it];
     h=h.replace('<button class="btn sm" data-act="plSkip">Skip move</button>','<span></span>');
-    h+=`<div class="rest"><div class="small mute">Rest</div><div class="num" id="restn">${left}</div><div class="row" style="justify-content:center"><button class="btn" data-act="rest15">+15 s</button><button class="btn hot" data-act="restSkip">I'm ready</button></div>${nx?`<p class="mute" style="margin-top:22px">Next: <b>${esc(EX[nx.ex].name)}</b>, set ${ns.set+1} of ${nx.sets}</p>`:''}</div></div>`;
+    h+=`<div class="rest"><div class="small mute">Rest</div><div class="num" id="restn">${left}</div><div class="row" style="justify-content:center"><button class="btn" data-act="rest15">+15 s</button><button class="btn hot" data-act="restSkip">I'm ready</button></div>${soundBtn()}${nx?`<p class="mute" style="margin-top:22px">Next: <b>${esc(EX[nx.ex].name)}</b>, set ${ns.set+1} of ${nx.sets}</p>`:''}</div></div>`;
     P.innerHTML=h;return;
   }
   const unit=item.unit==='secs';
@@ -790,7 +792,7 @@ function renderPlayer(){
     const run=d.timerStart?Math.floor((Date.now()-d.timerStart)/1000):d.timerDone||0;
     const per=item.side?item.max:item.max;
     h+=`<div class="clock" id="clock">${run}<span style="font-size:36px">s</span></div><p class="center small mute" style="text-align:center" id="clocknote">${d.timerStart?(item.side&&run>=per?'Switch sides':'Target '+item.min+'-'+item.max+' s'+(item.side?' per side':'')):'Target '+item.min+'-'+item.max+' s'+(item.side?' per side':'')}</p>`;
-    h+=d.timerStart?`<button class="btn big" data-act="timerStop">Stop</button>`:`<button class="btn big" data-act="timerGo">${d.timerDone?'Restart timer':'Start timer'}</button>`;
+    h+=d.timerStart?`<button class="btn big" data-act="timerStop">Stop</button>`:`<button class="btn big" data-act="timerGo">${d.timerDone?'Restart timer':'Start timer'}</button>`;h+=soundBtn();
   }else{
     h+=`<div class="stepper" style="margin:8px 0"><button data-act="rDn" aria-label="Fewer reps">−</button><div class="v">${c.reps}<small>reps${item.side?' per side':''}</small></div><button data-act="rUp" aria-label="More reps">+</button></div>`;
   }
@@ -799,9 +801,32 @@ function renderPlayer(){
   h+=`<button class="btn hot big" data-act="setDone" style="margin-top:8px">${unit?'Log':'Done'} set ${st.set+1}</button><div class="row" style="margin-top:10px;justify-content:space-between"><button class="btn sm" data-act="painOpen">Something hurts</button><button class="btn sm" data-act="plSwap">Swap move</button></div></div>`;
   P.innerHTML=h;
 }
-function tickTimer(){clearInterval(TIMER);TIMER=setInterval(()=>{const d=DRAFT;if(!d||!d.timerStart){clearInterval(TIMER);return}const el=$('#clock');if(!el)return;const run=Math.floor((Date.now()-d.timerStart)/1000);el.innerHTML=run+'<span style="font-size:36px">s</span>';const item=d.items[d.steps[d.pos].it];const n=$('#clocknote');if(item.side&&run===item.max){beep();if(n)n.textContent='Switch sides'}if(run===item.max*(item.side?2:1)){beep();if(n)n.textContent='Target reached'}},250)}
-let AC=null;function beep(){try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=880;g.gain.value=.08;o.connect(g);g.connect(AC.destination);o.start();o.stop(AC.currentTime+.18)}catch(e){}}
-function startRest(sec){const d=DRAFT;if(!sec){advance();return}d.phase='rest';d.restEnd=Date.now()+sec*1000;saveDraft();renderPlayer();clearInterval(RESTT);RESTT=setInterval(()=>{const left=Math.ceil((d.restEnd-Date.now())/1000);const el=$('#restn');if(el)el.textContent=Math.max(0,left);if(left<=0){clearInterval(RESTT);beep();advance()}},250)}
+function tickTimer(){clearInterval(TIMER);let last=-1;TIMER=setInterval(()=>{const d=DRAFT;if(!d||!d.timerStart){clearInterval(TIMER);return}const run=Math.floor((Date.now()-d.timerStart)/1000);const item=d.items[d.steps[d.pos].it];
+  if(run!==last){last=run;const goal=item.max*(item.side?2:1);
+    if(item.side&&run===item.max){cue('switch');const n=$('#clocknote');if(n)n.textContent='Switch sides'}
+    else if(run===goal){cue('done');const n=$('#clocknote');if(n)n.textContent='Time! Tap Stop, then log it'}
+    else if((item.side&&run<item.max&&item.max-run<=3)||(run<goal&&goal-run<=3&&!(item.side&&run<item.max)))cue('tick')}
+  const el=$('#clock');if(el)el.innerHTML=run+'<span style="font-size:36px">s</span>'},200)}
+/* sound, buzz and screen-on. Phones only allow sound after a tap, so every tap in the player wakes the audio up. */
+let AC=null,WAKE=null;
+const soundOn=()=>S.profile.sound!==false;
+function unlockAudio(){try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();if(AC.state!=='running')AC.resume();const o=AC.createOscillator(),g=AC.createGain();g.gain.value=0;o.connect(g);g.connect(AC.destination);o.start();o.stop(AC.currentTime+.01)}catch(e){}}
+function tone(f,at,len,vol){const o=AC.createOscillator(),g=AC.createGain(),t=AC.currentTime+at;o.type='triangle';o.frequency.value=f;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.01);g.gain.setValueAtTime(vol,t+len-.03);g.gain.linearRampToValueAtTime(0,t+len);o.connect(g);g.connect(AC.destination);o.start(t);o.stop(t+len+.02)}
+function cue(kind){if(!soundOn())return;
+  try{if(navigator.vibrate)navigator.vibrate(kind==='tick'?60:kind==='switch'?[200,100,200]:[400,150,400,150,400])}catch(e){}
+  try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();if(AC.state!=='running')AC.resume();
+    if(kind==='tick')tone(660,0,.12,.35);
+    else if(kind==='start')tone(880,0,.15,.4);
+    else if(kind==='switch'){tone(880,0,.18,.6);tone(880,.28,.18,.6)}
+    else{tone(988,0,.25,.7);tone(988,.35,.25,.7);tone(1319,.7,.5,.7)}}catch(e){}}
+const beep=()=>cue('done');
+async function keepAwake(){try{if(navigator.wakeLock&&!$('#player').hidden&&!WAKE){WAKE=await navigator.wakeLock.request('screen');WAKE.addEventListener('release',()=>{WAKE=null})}}catch(e){WAKE=null}}
+function letSleep(){try{if(WAKE)WAKE.release()}catch(e){}WAKE=null}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&!$('#player').hidden)keepAwake()});
+function startRest(sec){const d=DRAFT;if(!sec){advance();return}d.phase='rest';d.restEnd=Date.now()+sec*1000;saveDraft();renderPlayer();runRest()}
+function runRest(){const d=DRAFT;clearInterval(RESTT);let last=null;RESTT=setInterval(()=>{const left=Math.ceil((d.restEnd-Date.now())/1000);const el=$('#restn');if(el)el.textContent=Math.max(0,left);
+  if(left!==last){last=left;if(left>0&&left<=3)cue('tick')}
+  if(left<=0){clearInterval(RESTT);cue('done');advance()}},200)}
 function advance(){const d=DRAFT;d.phase='set';d.pos++;d.timerStart=null;d.timerDone=0;
   while(d.steps[d.pos]&&(d.items[d.steps[d.pos].it].stopped||d.items[d.steps[d.pos].it].skipped))d.pos++;
   initCur();saveDraft();renderPlayer();}
@@ -1011,6 +1036,7 @@ document.addEventListener('click',ev=>{
   const A=ACTS[a];if(A){A(arg,b,ev)}
 });
 $('#sheet').addEventListener('click',ev=>{if(ev.target.id==='sheet')closeSheet()});
+$('#player').addEventListener('pointerdown',unlockAudio);
 document.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&!$('#sheet').hidden)closeSheet();if((ev.key==='Enter'||ev.key===' ')&&ev.target.matches('.exrow')){ev.preventDefault();ev.target.click()}});
 const ACTS={
  obSet:a=>{readOB();const [f,v]=a.split('|');if(f.startsWith('body.'))OB.body[f.slice(5)]=v;else OB[f]=v;render()},
@@ -1088,7 +1114,8 @@ const ACTS={
  rUp:()=>{DRAFT.cur.reps++;renderPlayer()},
  rDn:()=>{DRAFT.cur.reps=Math.max(0,DRAFT.cur.reps-1);renderPlayer()},
  rir:v=>{DRAFT.cur.rir=+v;renderPlayer()},
- timerGo:()=>{DRAFT.timerStart=Date.now();beep();renderPlayer();tickTimer()},
+ timerGo:()=>{DRAFT.timerStart=Date.now();cue('start');renderPlayer();tickTimer()},
+ sound:()=>{S.profile.sound=!soundOn();save();if(soundOn())cue('switch');if(!$('#player').hidden)renderPlayer();else render()},
  timerStop:()=>{const d=DRAFT;d.timerDone=Math.floor((Date.now()-d.timerStart)/1000);d.timerStart=null;clearInterval(TIMER);renderPlayer()},
  setDone:()=>logSet(),
  rest15:()=>{DRAFT.restEnd+=15000;saveDraft()},
