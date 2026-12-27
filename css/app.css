@@ -141,3 +141,5 @@ th{color:var(--mute);font-weight:600}
 .mini input,.mini select{min-height:42px;padding:6px 8px}
 @media(max-width:600px){.grid3{grid-template-columns:repeat(2,minmax(0,1fr))}.mini{grid-template-columns:repeat(2,minmax(0,1fr))}.exrow{grid-template-columns:88px minmax(0,1fr)}.exrow svg{width:88px;height:66px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+.linkbtn{background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline;cursor:pointer}

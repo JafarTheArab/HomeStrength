@@ -1,7 +1,7 @@
 # Home Strength: notes for Claude
 
-A home-workout web app for iPhone (portrait, Home Screen app). Short sessions (15-20 min by default), alternating
-A/B workouts, minimal decisions. Anyone who opens the link on their own phone gets a first-time setup (name, goal,
+A home-workout web app for iPhone (portrait, Home Screen app). Short sessions (15-20 min by default), four
+workouts A-D done in order, minimal decisions: the Today screen shows one thing, today's workout or a rest day. Anyone who opens the link on their own phone gets a first-time setup (name, goal,
 days, minutes, experience, knees/low back/wrists/shoulders/ankles, shoulder-blade knots, tight hips, equipment) that
 builds their own plan. Each phone keeps its own data; nothing is sent anywhere.
 
@@ -25,6 +25,13 @@ YouTube search links.
 - The Travel workout (`travelRoutine`, id `travel`) uses only no-equipment moves that pass the person's joint limits.
   Shown on Today ("Away from home") and Workouts.
 - Floor stretch for two and the 5-minute quick stretch are presets on every phone.
+- Today (`vToday`): next workout = the one after the last completed rotation workout (`nextRoutineId`), never by
+  calendar. Lift every `gapDays()` days (2 by default, 1 at 5+ days a week, 3 at 2) after the last non-stretch session;
+  before that it's a rest day card with a 10 minute walk and a one-tap "Walked today" (`S.walks`, dates) plus a small
+  "Do it anyway". Auto-picked "beat last time" challenge (`challenge`), a swap offer for one move every 21 days
+  (`swapOffer`, `S.plan.swapAsked`), workouts and walks this month in the header. No food or calorie tracking.
+- `upgradeRotation()` (once, `S.plan.abcd`) adds C and D to plans saved as A/B or A/B/C, seeded so they differ from
+  the existing ones; A and B are left as they are.
 
 ## Code map
 - `index.html` shell, `css/app.css`, `js/app.js` (one classic script, wrapped in a block).
@@ -38,7 +45,7 @@ YouTube search links.
 - Joint stress per exercise: `kbws` string (knee, low back, wrist, shoulder) of l/m/h; ankle stress comes from the
   `ANKLE` map (default low). Tag honestly.
 - First-time setup: `vSetup` (steps 0-4, state in `OB`), `obApply` writes answers into the state, `obPlan` builds
-  Workout A/B(/C) with `generatePlan` plus a cooldown from the answers. "Change my answers" (Setup tab) reruns it and
+  Workouts A-D with `generatePlan` (four templates; a use count keeps the four different) plus a cooldown from the answers. "Change my answers" (Setup tab) reruns it and
   keeps history and custom routines. `migrate()` marks data saved before setup existed as already set up.
 - Workout builder (`BFOCUS`, `bldNew`, `bldItems`, `builderHtml`, actions `build`/`bSet`/`bEq`/`bBuild`): pick focus,
   equipment for this workout (owned or not), time and style (sets or circuit = one superset group 'C'); suggestions

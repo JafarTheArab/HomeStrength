@@ -310,14 +310,14 @@ function defaultState(){return{v:1,updatedAt:0,disclaimerOk:false,
  paused:[],reentry:[],
  equipment:[{id:'mat',type:'mat',name:'Mat',mode:'none'}],
  routines:defaultRoutines().filter(r=>r.id.startsWith('stretch')),plan:{rotation:[],cooldown:true},
- progress:{},pain:[],sessions:[],deleted:[],deloadUntil:null,lastDeload:null,deloadSnooze:null}}
+ progress:{},pain:[],sessions:[],walks:[],deleted:[],deloadUntil:null,lastDeload:null,deloadSnooze:null}}
 function migrate(x){
   x.profile=x.profile||{};
   if(!('onboarded' in x.profile)){x.profile.onboarded=true;x.showDocs=true}
   x.profile.name=x.profile.name||'';
   x.joints=x.joints||{};for(const j in JOINTS)if(!x.joints[j])x.joints[j]=J0();
   x.paused=x.paused||[];x.reentry=x.reentry||[];
-  x.routines=x.routines||[];defaultRoutines().forEach(r=>{if(!x.routines.some(q=>q.id===r.id))x.routines.push(r)});
+  x.walks=x.walks||[];x.routines=x.routines||[];defaultRoutines().forEach(r=>{if(!x.routines.some(q=>q.id===r.id))x.routines.push(r)});
   return x;
 }
 let S;
@@ -473,30 +473,76 @@ function travelRoutine(){
 }
 const GOALS={recomp:{n:'Lose fat, build muscle',sets:2,min:8,max:12},strength:{n:'Get stronger',sets:3,min:6,max:10},muscle:{n:'Build muscle',sets:3,min:8,max:12},health:{n:'General health',sets:2,min:10,max:15}};
 const EXP_CAP={beginner:2,intermediate:3,advanced:5};
-function generatePlan(p){
-  const nR=p.days>=4?3:2;const cap=EXP_CAP[p.exp]||2;const g=GOALS[p.goal]||GOALS.recomp;
+function generatePlan(p,seed){
+  const nR=4;const cap=EXP_CAP[p.exp]||2;const g=GOALS[p.goal]||GOALS.recomp;
   const sets=p.exp==='beginner'?Math.min(2,g.sets):g.sets;
   const perEx=sets*(40+60)/60+0.6;const n=Math.max(3,Math.min(8,Math.floor((p.minutes-3)/perEx)));
   const kneeOut=S.paused.includes('squat');
   const T=[[kneeOut?'glute_bridge':'squat|glute_bridge','push_horizontal','pull_horizontal','core_anti_extension','carry','arms','calves','shoulders_accessory'],
            ['hinge','push_incline|push_vertical','pull_horizontal','carry','core_anti_rotation','push_vertical','glute_bridge','arms'],
-           [kneeOut?'glute_bridge':'lunge|glute_bridge','push_vertical|push_incline','pull_vertical|pull_horizontal','core_anti_extension','carry','shoulders_accessory','arms','calves']];
-  const used=new Set();const routines=[];
+           [kneeOut?'glute_bridge':'lunge|glute_bridge','push_vertical|push_incline','pull_vertical|pull_horizontal','core_anti_extension','carry','shoulders_accessory','arms','calves'],
+           ['glute_bridge|hinge','push_horizontal|push_incline','pull_horizontal|pull_vertical','core_anti_rotation','carry','arms','shoulders_accessory','calves']];
+  // count how often each move is already used, so the four workouts get different moves where the person's equipment and joints allow
+  const cnt={};(seed||[]).forEach(id=>cnt[id]=(cnt[id]||0)+1);const used={add:id=>cnt[id]=(cnt[id]||0)+1};const routines=[];
   for(let r=0;r<nR;r++){
     const items=[];
     for(const slot of T[r]){if(items.length>=n)break;
       let pick=null;
       for(const lad of slot.split('|')){
         const ok=LADDERS[lad].filter(id=>usable(EX[id])&&!(lad==='pull_horizontal'&&id==='db_rear_delt_fly'));if(!ok.length)continue;
-        let c;if(S.reentry.includes(lad))c=ok[0];else{const fit=ok.filter(id=>EX[id].level<=cap);c=(fit.filter(id=>!used.has(id)).pop())||fit.pop()||ok[0]}
+        let c;if(S.reentry.includes(lad))c=ok[0];else{const fit=ok.filter(id=>EX[id].level<=cap&&!items.some(i=>i.ex===id));c=fit.filter(id=>!cnt[id]).pop()||[...fit].sort((a,b)=>(cnt[a]||0)-(cnt[b]||0)||EX[b].level-EX[a].level)[0]||ok[0]}
         if(items.some(i=>i.ex===c))continue;pick=c;break;
       }
       if(pick){used.add(pick);const d=defItem(pick);if(d.unit==='reps'){d.sets=sets;d.min=g.min;d.max=g.max}else d.sets=sets;items.push(d)}
     }
-    routines.push({id:'P'+'ABC'[r]+'_'+uid(),name:'Plan '+'ABC'[r],kind:'workout',items});
+    routines.push({id:'P'+'ABCD'[r]+'_'+uid(),name:'Plan '+'ABCD'[r],kind:'workout',items});
   }
   const est=r=>Math.round(r.items.reduce((s,i)=>s+i.sets*((i.unit==='secs'?i.max*(i.side?2:1):40*(i.side?2:1))+i.rest)/60+0.6,0)+(S.plan.cooldown?3:0));
   return{routines,est:routines.map(est),sets,g,n};
+}
+
+
+/* ============ today: lift every 2-3 days, walks on rest days, small challenge, occasional swap ============ */
+let ANYWAY='';
+const gapDays=()=>S.plan.gap||(S.profile.days>=5?1:S.profile.days<=2?3:2);
+function lastLift(){const w=S.sessions.filter(s=>s.kind!=='stretch');return w.length?w.map(s=>s.date).sort().pop():null}
+function dueDate(){const l=lastLift();return l?addDays(l,gapDays()):iso()}
+const isRestDay=()=>iso()<dueDate()&&ANYWAY!==iso();
+const walkedToday=()=>(S.walks||[]).includes(iso());
+const monthOf=(d=iso())=>d.slice(0,7);
+const liftsThisMonth=()=>S.sessions.filter(s=>s.kind!=='stretch'&&monthOf(s.date)===monthOf()).length;
+const walksThisMonth=()=>(S.walks||[]).filter(d=>monthOf(d)===monthOf()).length;
+function whenText(d){const n=dayDiff(iso(),d);return n<=0?'today':n===1?'tomorrow':new Date(d+'T12:00').toLocaleDateString(undefined,{weekday:'long'})}
+function challenge(r){
+  // one "beat last time" goal from this workout's history, changing each workout; only where the plan is to add reps (not weight, tempo or a lighter restart)
+  const c=[];for(const i of r.items){const id=swapFor(i.ex)||i.ex;const e=EX[id];if(!e)continue;const t=target({...i,ex:id});if(t.kind&&t.kind!=='reps')continue;
+    const h=histFor(id)[0];if(!h)continue;const ss=h.it.sets;if(!ss.length)continue;
+    const secs=h.it.unit==='secs';const top=Math.max(...ss.map(x=>x.w||0));const best=Math.max(...ss.filter(x=>(x.w||0)===top).map(x=>secs?x.secs||0:x.reps||0));if(!best)continue;
+    const goal=best+(secs?5:1);if(goal>(secs?i.max+10:i.max))continue;
+    c.push(`Beat last time: ${goal}${secs?' seconds':' reps'}${i.side?' per side':''} on the ${e.name}${top?` at ${fmtW(top)} lb`:''} (last time ${best}).`)}
+  return c.length?c[S.sessions.length%c.length]:null;
+}
+const SWAP_EVERY=21;
+function swapOffer(r){
+  if(!r||r.preset)return null;const work=S.sessions.filter(s=>s.kind!=='stretch');if(work.length<6)return null;
+  const since=S.plan.swapAsked||work[0].date;if(dayDiff(since,iso())<SWAP_EVERY)return null;
+  const inPlan=new Set(S.plan.rotation.flatMap(id=>(routine(id)||{items:[]}).items.map(i=>i.ex)));
+  const its=r.items.map((i,k)=>({i,k}));const off=work.length%Math.max(1,its.length);
+  for(const {i,k} of [...its.slice(off),...its.slice(0,off)]){const e=EX[i.ex];if(!e||swapFor(i.ex)!==i.ex)continue;const time=/time/.test(e.dose_type);
+    const alt=Object.values(EX).filter(x=>x.id!==e.id&&x.pattern===e.pattern&&usable(x)&&!inPlan.has(x.id)&&/time/.test(x.dose_type)===time&&/side/.test(x.dose_type)===/side/.test(e.dose_type)&&x.level>=e.level&&x.level<=e.level+1&&!/drill/.test(x.id)&&x.primary.some(m=>e.primary.includes(m))&&isLoaded(x)===isLoaded(e)).sort((a,b)=>(a.level-e.level)-(b.level-e.level))[0];
+    if(alt)return{rid:r.id,k,from:e.id,to:alt.id}}
+  return null;
+}
+function upgradeRotation(){
+  // plans made before four workouts existed get C and D added once, built the same way, without touching A and B
+  if(!S.profile.onboarded||S.plan.abcd)return;S.plan.abcd=true;
+  const rot=S.plan.rotation;const L='ABCD';
+  if(rot.length>=2&&rot.length<4&&rot.every((id,k)=>id===L[k]&&routine(id))){
+    const seed=rot.flatMap(id=>routine(id).items.map(i=>i.ex));
+    const out=generatePlan({goal:S.profile.goal,days:S.profile.days,minutes:S.profile.minutes,exp:S.profile.exp},seed);
+    for(let k=rot.length;k<4;k++){if(S.routines.some(x=>x.id===L[k]))continue;const r=out.routines[k];r.id=L[k];r.name='Workout '+L[k];S.routines.push(r);rot.push(L[k])}
+  }
+  _fr=null;save();
 }
 
 /* ============ consistency & deload ============ */
@@ -543,13 +589,20 @@ function itemTargetText(item,t){
 function vToday(){
   const rid=nextRoutineId();const r=rid&&routine(rid);
   const ws=weeks(8);const thisW=ws[7].w;const st=streak();
-  let h=header(r?esc(r.name):'Today',`${S.profile.name?'Hi '+esc(S.profile.name)+' · ':''}${new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})} · this week ${thisW} of ${S.profile.days}${st>1?` · ${st}-week streak`:''}`,weekRibbon());
+  const rest=r&&isRestDay();const mo=new Date().toLocaleDateString(undefined,{month:'long'});const lm=liftsThisMonth(),wm=walksThisMonth();
+  let h=header(rest?'Rest day':r?esc(r.name):'Today',`${S.profile.name?'Hi '+esc(S.profile.name)+' · ':''}${new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})} · ${lm} workout${lm===1?'':'s'}${wm?` and ${wm} walk${wm===1?'':'s'}`:''} in ${mo}`,weekRibbon());
   h+=`<main class="gut"><div class="wrap">`;
   warnings().forEach(w=>h+=`<div class="note ${w.lvl}"><b>${esc(w.t)}</b>${esc(w.b)}</div>`);
   if(DRAFT)h+=`<div class="note hot"><b>Workout in progress</b>${esc(DRAFT.name)}, started ${new Date(DRAFT.started).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}.<div class="row" style="margin-top:8px"><button class="btn hot sm" data-act="resume">Resume</button><button class="btn sm" data-act="discardDraft">Discard</button></div></div>`;
   if(inDeload())h+=`<div class="note go"><b>Easy week until ${fmtDate(S.deloadUntil)}</b>One set per exercise, about 10% lighter. Let your joints and muscles catch up.</div>`;
   const dl=deloadAdvice();if(dl)h+=`<div class="note warn"><b>Time for an easy week?</b>${esc(dl)} A week of 1 lighter set per move lets you come back stronger.<div class="row" style="margin-top:8px"><button class="btn sm" data-act="deload">Start easy week</button><button class="btn sm ghost" data-act="snooze">Not now</button></div></div>`;
-  if(r){
+  if(rest){
+    const done=lastLift()===iso();const w=walkedToday();
+    h+=`<section class="today"><div class="hd"><div><div class="mute small">${done?'Workout done today. Nice work.':'Lifting every '+gapDays()+' days'}</div><div class="num">Rest day</div></div></div><div style="padding:14px">`;
+    h+=`<p style="margin-top:0">An easy 10 minute walk is today's plan. After dinner works well.</p>`;
+    h+=w?`<button class="btn big" data-act="walk">✓ Walked today</button><p class="small mute" style="text-align:center;margin:6px 0 0">Logged. Tap again if that was a mistake.</p>`:`<button class="btn hot big" data-act="walk">Walked today</button>`;
+    h+=`<p class="small mute" style="margin-bottom:0">Next up: <b>${esc(r.name)}</b>, ${whenText(dueDate())}. <button class="linkbtn" data-act="anyway">Do it anyway</button></p></div></section>`;
+  }else if(r){
     const items=r.items.map(i=>{const sw=swapFor(i.ex);return{i,sw}});
     const swaps=items.filter(x=>x.sw!==x.i.ex);
     h+=`<section class="today"><div class="hd"><div><div class="mute small">Next up${S.plan.cooldown&&r.kind==='workout'?' · cooldown included':''}</div><div class="num">${esc(r.name)}</div></div><div class="mute small">About ${estMinutes(r)} min</div></div>`;
@@ -558,15 +611,18 @@ function vToday(){
       const badge={weight:['up','Add weight'],tempo:['up','Slow tempo'],ladder:['lad','Ready to move up'],reduce:['dn','Drop one step'],return:['dn','Welcome back: lighter'],reps:['','Beat last time']}[t.kind];
       h+=`<div class="exrow" data-act="exinfo" data-arg="${e.id}" role="button" tabindex="0">${exFigs(e,true)}<div><div class="nm">${esc(e.name)}</div><div class="tg">${esc(itemTargetText(ii,t))}</div>${badge?`<div class="badge ${badge[0]}">${badge[1]}</div>`:''}${sw!==i.ex?`<div class="badge dn">Swapped in for ${esc(EX[i.ex].name)}</div>`:''}</div></div>`;
     });
-    h+=`<div style="padding:14px"><button class="btn hot big" data-act="start" data-arg="${r.id}">Start ${esc(r.name)}</button></div></section>`;
+    const ch=challenge(r);
+    h+=`<div style="padding:14px">${ch?`<p class="small" style="margin:0 0 10px"><b>Today's challenge:</b> ${esc(ch)}</p>`:''}<button class="btn hot big" data-act="start" data-arg="${r.id}">Start ${esc(r.name)}</button></div></section>`;
+    const so=swapOffer(r);if(so)h+=`<div class="note go"><b>Fancy something new?</b>Swap the ${esc(EX[so.from].name)} for the ${esc(EX[so.to].name)} in ${esc(r.name)}. Same kind of move, fits your equipment and joints. Your history stays.<div class="row" style="margin-top:8px"><button class="btn sm" data-act="swapYes" data-arg="${so.rid}|${so.k}|${so.to}">Swap it</button><button class="btn sm ghost" data-act="swapNo">Keep mine</button></div></div>`;
     if(swaps.length)h+=`<p class="small mute">Swaps happen automatically while a joint is flagged. Your routine itself is unchanged.</p>`;
     const ups=r.items.map(i=>({i,t:target(i)})).filter(x=>x.t.kind==='ladder');
     ups.forEach(({i,t})=>h+=`<div class="note go"><b>${esc(EX[i.ex].name)}: ready for the next step</b>${esc(t.msg)}<div class="row" style="margin-top:8px"><button class="btn sm" data-act="advance" data-arg="${r.id}|${i.ex}">Move up to ${esc(EX[t.next].name)}</button></div></div>`);
   }else h+=`<div class="card">No workout in your plan yet. <button class="btn sm" data-act="tab" data-arg="workouts">Pick one</button></div>`;
   if(S.reentry.includes('squat')&&!S.routines.some(r=>r.items.some(i=>EX[i.ex].ladder==='squat')))h+=`<div class="note go"><b>Ready to try squats again?</b>Start with bodyweight box squats to a high seat, only in the pain-free range. Lower the seat gradually, and add weight last.<div class="row" style="margin-top:8px"><button class="btn sm" data-act="addSquat">Add to Workout A</button></div></div>`;
-  {const tr=routine('travel');if(tr&&tr.items.length)h+=`<h2>Away from home</h2><button class="btn" style="width:100%;justify-content:space-between;text-align:left" data-act="start" data-arg="travel"><span>Travel workout · no equipment<br><span class="small mute" style="font-weight:500">${tr.items.map(i=>esc(EX[i.ex].name)).join(' · ')}</span></span><span class="small mute">${estMinutes(tr)} min</span></button>`;}
+  h+=`<h2 style="margin-top:28px">Other options</h2>`;
+  {const tr=routine('travel');if(tr&&tr.items.length)h+=`<h3>Away from home</h3><button class="btn" style="width:100%;justify-content:space-between;text-align:left" data-act="start" data-arg="travel"><span>Travel workout · no equipment<br><span class="small mute" style="font-weight:500">${tr.items.map(i=>esc(EX[i.ex].name)).join(' · ')}</span></span><span class="small mute">${estMinutes(tr)} min</span></button>`;}
   h+=`<button class="btn" style="width:100%;margin-top:10px" data-act="build">Something different today? Build a workout</button>`;
-  h+=`<h2>Stretch</h2><div class="grid2"><button class="btn" data-act="start" data-arg="stretch5">Quick stretch · 5 min</button><button class="btn" data-act="start" data-arg="stretch2">Floor stretch for two · 10 min</button></div>`;
+  h+=`<h3 style="margin-top:16px">Stretch</h3><div class="grid2"><button class="btn" data-act="start" data-arg="stretch5">Quick stretch · 5 min</button><button class="btn" data-act="start" data-arg="stretch2">Floor stretch for two · 10 min</button></div>`;
   h+=jointCards(true);
   h+=`</div></main>`;return h;
 }
@@ -630,6 +686,7 @@ function vProgress(){
     const hs=histFor(PROGEX).slice(0,12);
     h+=`<div class="tbl"><table><thead><tr><th>Date</th><th>Sets</th><th>Feel</th></tr></thead><tbody>${hs.map(x=>`<tr><td>${fmtDate(x.date)}</td><td>${x.it.sets.map(s=>esc(setStr(s,x.it))).join(' · ')}</td><td>${x.it.sets.map(s=>s.rir==null?'':s.rir>=3?'easy':s.rir>=2?'good':'hard').join(', ')}${x.it.sets.some(s=>s.pain)?' · pain':''}</td></tr>`).join('')}</tbody></table></div>`;
   }else h+=`<div class="card mute">Charts appear after your first logged workout.</div>`;
+  {const wk=S.walks||[];h+=`<h2>Walks</h2><div class="card small">${walksThisMonth()} this month · ${wk.length} in total${wk.length?` · last one ${fmtDate([...wk].sort().pop())}`:''}</div>`}
   h+=`<h2>History</h2>`;
   const recent=[...S.sessions].reverse().slice(0,30);
   h+=recent.length?recent.map(s=>`<details class="card"><summary class="spread" style="cursor:pointer"><span><b>${esc(s.name)}</b> · ${fmtDate(s.date)}</span><span class="small mute">${s.minutes||'?'} min${s.deload?' · easy week':''}</span></summary><ul class="cl small">${s.items.map(i=>`<li>${esc(EX[i.ex]?.name||i.ex)}: ${i.sets.length?i.sets.map(x=>esc(setStr(x,i))).join(' · '):'skipped'}${i.stopped?' (stopped: pain)':''}</li>`).join('')}</ul><button class="btn sm ghost bad" data-act="delSession" data-arg="${s.id}">Delete this session</button></details>`).join(''):`<div class="card mute">Nothing logged yet. Your first workout will show up here.</div>`;
@@ -917,7 +974,7 @@ function vSetup(){
   }
   if(o.step===4){
     const prev=window._obPlan;
-    h+=`<p>Here's your starting plan. Alternate the workouts a day or two apart. Each one ends with a short cooldown picked for you.</p>`;
+    h+=`<p>Here's your starting plan: four workouts, done in order, A, B, C, D, then back to A. Lift every 2 to 3 days. The Today screen always shows which one is next, and a missed day never skips one. Each ends with a short cooldown picked for you.</p>`;
     prev.routines.forEach((r,k)=>{h+=`<div class="item"><b>${esc(r.name)}</b> <span class="small mute">· about ${prev.est[k]} min</span><ol class="small" style="margin:6px 0;padding-left:20px">${r.items.map(i=>`<li>${esc(EX[i.ex].name)}: ${esc(itemTargetText(i))}</li>`).join('')}</ol></div>`});
     h+=`<div class="item"><b>Cooldown</b><ol class="small" style="margin:6px 0;padding-left:20px">${prev.cool.items.map(i=>`<li>${esc(EX[i.ex].name)}</li>`).join('')}</ol></div>`;
     if(prev.notes.length)h+=prev.notes.map(n=>`<div class="note go">${esc(n)}</div>`).join('');
@@ -944,16 +1001,17 @@ function obApply(target){
 function obPlan(){
   const o=OB;const g=GOALS[o.goal]||GOALS.recomp;const notes=[];
   const out=generatePlan({goal:o.goal,days:+o.days,minutes:+o.minutes,exp:o.exp});
-  const names=['Workout A','Workout B','Workout C'];
-  out.routines.forEach((r,k)=>{r.id='ABC'[k];r.name=names[k]});
+  out.routines.forEach((r,k)=>{r.id='ABCD'[k];r.name='Workout '+'ABCD'[k]});
   const sets=out.sets;
   const ACC=['calves','arms','shoulders','balance','carry'];
   // fit a must-have move without making the workout longer: free slot first, then replace an accessory move
-  const fit=(id,prefer)=>{if(!EX[id]||!usable(EX[id])||out.routines.some(x=>x.items.some(i=>i.ex===id)))return false;const d=defItem(id);d.sets=sets;
+  const forced=new Set();const fit=(id,prefer)=>{if(!EX[id]||!usable(EX[id])||out.routines.some(x=>x.items.some(i=>i.ex===id)))return false;const d=defItem(id);d.sets=sets;forced.add(id);
     const rs=[out.routines[prefer]||out.routines[0],...out.routines];
     const room=rs.find(r=>r.items.length<out.n);if(room){room.items.push(d);return true}
-    for(const r of rs){for(let k=r.items.length-1;k>=0;k--){if(ACC.includes(EX[r.items[k].ex].pattern)&&EX[r.items[k].ex].pattern!==EX[id].pattern){r.items[k]=d;return true}}}
-    return false};
+    for(const r of rs){for(let k=r.items.length-1;k>=0;k--){if(!forced.has(r.items[k].ex)&&ACC.includes(EX[r.items[k].ex].pattern)&&EX[r.items[k].ex].pattern!==EX[id].pattern){r.items[k]=d;return true}}}
+    // next: a move that also appears in another workout, then just add it to the shortest workout
+    for(const r of rs){for(let k=r.items.length-1;k>=0;k--){const x=r.items[k].ex;if(!forced.has(x)&&k>0&&out.routines.some(o=>o!==r&&o.items.some(i=>i.ex===x))){r.items[k]=d;return true}}}
+    [...out.routines].sort((a,b)=>a.items.length-b.items.length)[0].items.push(d);return true};
   if(o.body.ankle!=='fine'){const cr=fit('calf_raise_bw',0);notes.push((cr?'Ankles: calf raises in your workouts, plus':'Ankles: your cooldown has')+' a supported balance drill and ankle rocks to rebuild strength and steadiness after old sprains. If an ankle still hurts or gives way, a physical therapist can check it.')}
   if(o.upperback){if(fit('prone_y_raise_incline',1)||fit('prone_ytw_floor',1))notes.push('Shoulder-blade knots: upper-back raises and rows strengthen the muscles that hold your posture. A tennis or lacrosse ball against the wall loosens knots between workouts: add "Lacrosse or tennis ball" under Setup to unlock that move.')}
   // cooldown picked from answers, about 3-4 minutes
@@ -1048,10 +1106,14 @@ const ACTS={
    if(OB.step===3){const keep=clone(S);obApply(S);window._obPlan=obPlan();const saved=S;S=keep;window._obState=saved}
    OB.step++;render();window.scrollTo(0,0)},
  obFinish:()=>{const T=window._obState;const plan=window._obPlan;if(!T||!plan)return;S=T;
-   S.routines=S.routines.filter(r=>!['A','B','C','cooldown'].includes(r.id)).concat(plan.routines,[plan.cool]);
+   S.routines=S.routines.filter(r=>!['A','B','C','D','cooldown'].includes(r.id)).concat(plan.routines,[plan.cool]);
    if(!S.routines.some(r=>r.id==='stretch2'))S.routines.push(...defaultRoutines().filter(r=>r.id.startsWith('stretch')));
    S.plan.rotation=plan.routines.map(r=>r.id);S.profile.onboarded=true;S.disclaimerOk=true;_fr=null;OB=null;save();VIEW='today';render();window.scrollTo(0,0)},
  redo:()=>{OB=newOB(true);render();window.scrollTo(0,0)},
+ walk:()=>{S.walks=S.walks||[];const t=iso();S.walks=S.walks.includes(t)?S.walks.filter(d=>d!==t):[...S.walks,t];save();render()},
+ anyway:()=>{ANYWAY=iso();render();window.scrollTo(0,0)},
+ swapYes:a=>{const [rid,k,to]=a.split('|');const r=S.routines.find(x=>x.id===rid);S.plan.swapAsked=iso();if(r&&r.items[+k]){const old=r.items[+k];r.items[+k]={...old,ex:to,w:null}}_fr=null;save();render()},
+ swapNo:()=>{S.plan.swapAsked=iso();save();render()},
  tab:k=>{VIEW=k;closeSheet();render();window.scrollTo(0,0)},
  discOk:()=>{S.disclaimerOk=true;save();closeSheet()},
  showDisc:()=>sheetDisclaimer(),
@@ -1153,6 +1215,7 @@ document.addEventListener('change',ev=>{
 });
 
 window.HS_TEST={EX,LADDERS};
+upgradeRotation();
 render();
 if(DRAFT&&DRAFT.phase==='rest'){DRAFT.phase='set';DRAFT.pos++;initCur()}
 if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js').catch(()=>{})}

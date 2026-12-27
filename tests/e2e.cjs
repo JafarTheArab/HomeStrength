@@ -46,11 +46,14 @@ const state = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('homestren
   let s = await state(p);
   check(s.profile.name === 'Sam' && s.profile.onboarded, 'profile not saved');
   check(s.joints.ankle.status === 'caution' && s.joints.knee.status === 'ok', 'joint answers not applied');
-  const all = s.routines.filter((r) => ['A', 'B', 'cooldown'].includes(r.id)).flatMap((r) => r.items.map((i) => i.ex));
+  const all = s.routines.filter((r) => ['A', 'B', 'C', 'D', 'cooldown'].includes(r.id)).flatMap((r) => r.items.map((i) => i.ex));
   check(all.includes('single_leg_balance') || all.includes('calf_raise_bw'), 'no ankle work for sore ankles');
   check(all.includes('prone_y_raise_incline') || all.includes('prone_ytw_floor'), 'no upper-back work for knots');
   check(s.routines.find((r) => r.id === 'cooldown').items.some((i) => i.ex === 'thread_the_needle'), 'cooldown ignores knots');
   check((await p.textContent('header')).includes('Hi Sam'), 'no greeting');
+  check(s.plan.rotation.join() === 'A,B,C,D', 'setup did not build four workouts: ' + s.plan.rotation);
+  { const sets = ['A', 'B', 'C', 'D'].map((id) => s.routines.find((r) => r.id === id).items.map((i) => i.ex).sort().join());
+    check(new Set(sets).size === 4, 'the four workouts are not all different'); }
   await shot('5-today');
   await p.click('[data-act=start][data-arg=A]');
   await shot('6-player', false);
@@ -63,6 +66,17 @@ const state = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('homestren
     const r = await p.$('[data-act=restSkip]'); if (r) await r.click();
   }
   check((await state(p)).sessions.length === 1, 'workout not saved');
+  // ---- lift every 2-3 days: rest day after a workout, walk log, "do it anyway" ----
+  await p.click('[data-act=tab][data-arg=today]');
+  check((await p.textContent('header')).includes('Rest day'), 'no rest day after a workout');
+  await p.click('[data-act=walk]');
+  check((await state(p)).walks.length === 1, 'walk not logged');
+  await shot('5b-rest-day');
+  await p.click('[data-act=walk]');
+  check((await state(p)).walks.length === 0, 'walk not undone');
+  await p.click('[data-act=walk]');
+  await p.click('[data-act=anyway]');
+  check((await p.textContent('header')).includes('Workout B') && (await p.$('[data-act=start][data-arg=B]')), 'do it anyway did not show Workout B');
   for (const t of ['workouts', 'library', 'progress', 'gear']) { await p.click(`[data-act=tab][data-arg=${t}]`); await shot('7-' + t, t !== 'library'); }
   await p.click('[data-act=tab][data-arg=library]'); await p.click('.lc >> nth=3'); await p.click('[data-act=closeSheet]');
   await p.click('[data-act=tab][data-arg=workouts]');
@@ -114,6 +128,25 @@ const state = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('homestren
   await p.evaluate((d) => localStorage.setItem('homestrength_v1', d), legacy);
   await p.reload();
   check(!(await p.$('#ob_name')), 'existing user was sent to first-time setup');
+  s = await state(p);
+  check(s.plan.rotation.join() === 'A,B,C,D' && s.plan.abcd, 'existing plan did not get Workouts C and D: ' + s.plan.rotation);
+  { const legA = s.routines.find((r) => r.id === 'A'); check(legA.items.map((i) => i.ex).join() === JSON.parse(legacy).routines.find((r) => r.id === 'A').items.map((i) => i.ex).join(), 'Workout A was changed');
+    const cd = s.routines.filter((r) => r.id === 'C' || r.id === 'D').flatMap((r) => r.items.map((i) => i.ex));
+    const bad = await p.evaluate((ids) => ids.filter((id) => ['squat', 'lunge'].includes(window.HS_TEST.EX[id].ladder) || window.HS_TEST.EX[id].joint_stress.knee !== 'l'), cd);
+    check(cd.length >= 6 && !bad.length, 'Workouts C and D ignore knee limits: ' + cd); }
+  // challenge from history and the every-few-weeks swap offer
+  await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('homestrength_v1')); const s0 = s.sessions[0];
+    for (let k = 0; k < 6; k++) s.sessions.push({ ...s0, id: 'h' + k, date: '2026-12-0' + (k + 1), routineId: 'D', name: 'Workout D', items: [{ ex: 'dead_bug', unit: 'reps', side: true, min: 8, max: 12, sets: [{ w: null, reps: 9, rir: 2 }] }] });
+    s.sessions.sort((a, b) => (a.date < b.date ? -1 : 1)); localStorage.setItem('homestrength_v1', JSON.stringify(s)); });
+  await p.reload();
+  check(/Today's challenge: Beat last time: 10 reps per side on the Dead Bug/.test(await p.textContent('main')), 'no challenge from history');
+  check(await p.$('[data-act=swapYes]'), 'no swap offer after weeks of training');
+  await p.screenshot({ path: `${OUT}/8b-challenge-swap.png`, fullPage: true });
+  await p.click('[data-act=swapYes]');
+  s = await state(p);
+  check(s.plan.swapAsked && !(await p.$('[data-act=swapYes]')), 'swap offer not cleared');
+  await p.evaluate((d) => localStorage.setItem('homestrength_v1', d), legacy);
+  await p.reload();
   check((await p.textContent('header')).includes('Workout B'), 'existing rotation lost');
   await p.screenshot({ path: `${OUT}/8-existing-today.png`, fullPage: true });
   s = await state(p);
